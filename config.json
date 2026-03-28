@@ -1,0 +1,41 @@
+{
+  "server_port": 8080,
+  "passwords": {
+    "super_admin": "Th3Big3",
+    "admin": "Admin@123",
+    "bidder": "12345678",
+    "stream_mod": "Mod@123"
+  },
+  "clubs": [
+    {"id": 1, "name": "Club Alpha", "logo": "assets/logos/club1.png"},
+    {"id": 2, "name": "Club Beta", "logo": "assets/logos/club2.png"},
+    {"id": 3, "name": "Club Gamma", "logo": "assets/logos/club3.png"},
+    {"id": 4, "name": "Club Delta", "logo": "assets/logos/club4.png"},
+    {"id": 5, "name": "Club Epsilon", "logo": "assets/logos/club5.png"},
+    {"id": 6, "name": "Club Zeta", "logo": "assets/logos/club6.png"},
+    {"id": 7, "name": "Club Eta", "logo": "assets/logos/club7.png"},
+    {"id": 8, "name": "Club Theta", "logo": "assets/logos/club8.png"}
+  ],
+  "starting_balance": 125000,
+  "max_players_per_team": 6,
+  "min_players_per_team": 5,
+  "main_players": 5,
+  "substitute_players": 1,
+  "pricing": {
+    "Iron": 0,
+    "Bronze": 0,
+    "Silver": 5000,
+    "Gold": 7000,
+    "Platinum": 10000,
+    "Diamond": 15000,
+    "Ascendant": 25000,
+    "Immortal": 30000,
+    "Special": 40000
+  },
+  "bid_increments": {
+    "high_tier": 3000,
+    "low_tier": 5000
+  },
+  "high_tier_ranks": ["Ascendant", "Immortal", "Special"],
+  "snapshot_interval_seconds": 30
+}

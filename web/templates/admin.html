@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Valorant Auction — Admin</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="ws-status" class="connection-status ws-disconnected"><span class="dot"></span>Connecting...</div>
+
+  <div class="dashboard">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <h1>⚔ Auction</h1>
+        <p>Admin Panel</p>
+      </div>
+      <button class="sidebar-link active" onclick="showSection('current')" id="nav-current">
+        <span class="icon">🎯</span> Current Player
+      </button>
+      <button class="sidebar-link" onclick="showSection('bidding')" id="nav-bidding">
+        <span class="icon">💰</span> Bidding
+      </button>
+      <button class="sidebar-link" onclick="showSection('players')" id="nav-players">
+        <span class="icon">👥</span> Player Order
+      </button>
+      <button class="sidebar-link" onclick="showSection('edits')" id="nav-edits">
+        <span class="icon">✏️</span> Edit Data
+      </button>
+      <button class="sidebar-link" onclick="showSection('logs')" id="nav-logs">
+        <span class="icon">📋</span> Logs
+      </button>
+    </div>
+
+    <div class="main-content">
+      <!-- Current Player Section -->
+      <div class="section active" id="section-current">
+        <div class="page-title">Current Player <span class="badge" id="phase-badge">WAITING</span></div>
+        
+        <div class="card" id="current-player-card">
+          <div class="player-card" id="current-player-content">
+            <p class="text-muted">No player selected. Click "Next Player" to begin.</p>
+          </div>
+        </div>
+
+        <div class="btn-group mt-16">
+          <button class="btn btn-primary btn-lg" onclick="nextPlayer()">▶ Next Player</button>
+          <button class="btn btn-danger btn-lg" onclick="markUnsold()">✕ Mark Unsold</button>
+          <button class="btn btn-success btn-lg" onclick="sellPlayer()">🔨 Sell Player</button>
+          <button class="btn btn-warning" onclick="reverseBid()">↩ Reverse Last Bid</button>
+        </div>
+
+        <!-- Current bids -->
+        <div class="card mt-16">
+          <div class="card-title">Current Bids</div>
+          <div id="current-bids-list" class="mt-8">
+            <p class="text-muted text-sm">No bids yet</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bidding Section -->
+      <div class="section" id="section-bidding">
+        <div class="page-title">Place Bids</div>
+        <div class="card">
+          <div class="card-title">Select Club to Bid</div>
+          <div class="grid-4 mt-16" id="club-buttons"></div>
+        </div>
+        
+        <div class="card mt-16">
+          <div class="card-title">Club Balances</div>
+          <div class="table-wrap mt-8">
+            <table>
+              <thead><tr><th>Club</th><th>Balance</th><th>Players</th></tr></thead>
+              <tbody id="club-balances"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Player Order Section -->
+      <div class="section" id="section-players">
+        <div class="page-title">Player Order</div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Upcoming Players</span>
+            <button class="btn btn-sm" onclick="saveOrder()">💾 Save Order</button>
+          </div>
+          <div id="player-order-list"></div>
+        </div>
+      </div>
+
+      <!-- Edit Data Section -->
+      <div class="section" id="section-edits">
+        <div class="page-title">Edit Data</div>
+        
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Edit Club Balance</div>
+            <div class="form-group mt-8">
+              <label class="form-label">Club</label>
+              <select class="select" id="edit-balance-club"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">New Balance (₹)</label>
+              <input type="number" class="input" id="edit-balance-amount">
+            </div>
+            <button class="btn btn-primary" onclick="editBalance()">Update Balance</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Edit Sold Player</div>
+            <div class="form-group mt-8">
+              <label class="form-label">Player (Serial #)</label>
+              <input type="number" class="input" id="edit-sold-player">
+            </div>
+            <div class="form-group">
+              <label class="form-label">New Club</label>
+              <select class="select" id="edit-sold-club"></select>
+            </div>
+            <button class="btn btn-primary" onclick="editSoldTo()">Update Sold To</button>
+            <hr style="border-color:var(--border); margin: 12px 0;">
+            <div class="form-group">
+              <label class="form-label">Player (Serial #)</label>
+              <input type="number" class="input" id="edit-price-player">
+            </div>
+            <div class="form-group">
+              <label class="form-label">New Price (₹)</label>
+              <input type="number" class="input" id="edit-price-amount">
+            </div>
+            <button class="btn btn-primary" onclick="editPrice()">Update Price</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logs Section -->
+      <div class="section" id="section-logs">
+        <div class="page-title">Auction Logs</div>
+        <div class="card">
+          <div class="log-container" id="logs-container"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/ws.js"></script>
+  <script src="/static/js/admin.js"></script>
+</body>
+</html>

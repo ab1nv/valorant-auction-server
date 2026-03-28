@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Valorant Auction HUD</title>
+  <link rel="stylesheet" href="/static/css/obs.css">
+  <style>body { background: transparent !important; }</style>
+</head>
+<body>
+  <div class="hud-canvas">
+    <div class="scanlines"></div>
+
+    <!-- Balance Check Scene -->
+    <div class="scene scene-balance" id="scene-balance_check">
+      <div class="balance-title">BALANCE CHECK</div>
+      <table class="balance-table">
+        <thead>
+          <tr><th>#</th><th>Club</th><th>Purse Remaining</th><th>Players Bought</th></tr>
+        </thead>
+        <tbody id="balance-tbody"></tbody>
+      </table>
+      <div class="balance-footer">
+        <div class="balance-footer-item">
+          <div class="balance-footer-label">Players Auctioned</div>
+          <div class="balance-footer-value" id="bf-auctioned">0</div>
+        </div>
+        <div class="balance-footer-item">
+          <div class="balance-footer-label">Yet to be Auctioned</div>
+          <div class="balance-footer-value" id="bf-remaining">0</div>
+        </div>
+        <div class="balance-footer-item">
+          <div class="balance-footer-label">Time Elapsed</div>
+          <div class="balance-footer-value" id="bf-time">0:00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bidding Mode Scene -->
+    <div class="scene scene-bidding" id="scene-bidding_mode">
+      <div class="bidding-boxes">
+        <div class="bid-box bid-box-left" id="bid-left">
+          <div class="bid-label">Now Bidding</div>
+          <div class="bid-player-name" id="bid-player-name">-</div>
+          <div class="bid-base-price" id="bid-base-price">-</div>
+        </div>
+        <div class="bid-box bid-box-center" id="bid-center">
+          <img class="bid-photo" id="bid-photo" src="" alt="">
+          <div class="bid-label">Current Bid</div>
+          <div class="bid-current-amount" id="bid-current-amount">-</div>
+        </div>
+        <div class="bid-box bid-box-right" id="bid-right">
+          <div class="bid-label">Last Bid By</div>
+          <div class="bid-club-name" id="bid-club-name">-</div>
+          <div class="bid-club-amount" id="bid-club-amount">-</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player View Scene (Hacker Aesthetic) -->
+    <div class="scene scene-player" id="scene-player_view">
+      <div class="hacker-bg">
+        <div class="hex-grid"></div>
+        <div class="scan-line"></div>
+      </div>
+      <div class="player-view-content">
+        <div class="player-view-left">
+          <div class="pv-access-text" id="pv-access">ACCESSING DATABASE...</div>
+          <div class="pv-photo-frame">
+            <img class="pv-photo" id="pv-photo" src="" alt="">
+            <div class="pv-photo-corners"></div>
+          </div>
+        </div>
+        <div class="player-view-right">
+          <div class="pv-header">
+            <div class="pv-ign" id="pv-ign">LOADING...</div>
+            <div class="pv-realname" id="pv-realname">-</div>
+          </div>
+          <div class="pv-data-grid" id="pv-data-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Team Check Scene -->
+    <div class="scene scene-team" id="scene-team_check">
+      <div class="team-header">
+        <img class="team-logo" id="team-logo" src="" alt="">
+        <div class="team-name" id="team-name">-</div>
+      </div>
+      <div class="team-roster" id="team-roster"></div>
+    </div>
+
+    <!-- Intermission Scene -->
+    <div class="scene scene-intermission" id="scene-intermission">
+      <div class="intermission-particles" id="particles"></div>
+      <div class="intermission-text">INTERMISSION</div>
+    </div>
+  </div>
+
+  <!-- Hammer sound -->
+  <audio id="hammer-sound" preload="auto">
+    <source src="/assets/sounds/hammer.mp3" type="audio/mpeg">
+  </audio>
+
+  <script src="/static/js/ws.js"></script>
+  <script src="/static/js/obs.js"></script>
+</body>
+</html>

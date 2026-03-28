@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Valorant Auction — Super Admin</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="ws-status" class="connection-status ws-disconnected"><span class="dot"></span>Connecting...</div>
+
+  <div class="dashboard">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <h1>⚔ Auction</h1>
+        <p>Super Admin</p>
+      </div>
+      <button class="sidebar-link active" onclick="showSection('manage')" id="nav-manage">
+        <span class="icon">👥</span> Manage Players
+      </button>
+      <button class="sidebar-link" onclick="showSection('add')" id="nav-add">
+        <span class="icon">➕</span> Add Player
+      </button>
+      <button class="sidebar-link" onclick="showSection('sessions')" id="nav-sessions">
+        <span class="icon">🔑</span> Sessions
+      </button>
+      <button class="sidebar-link" onclick="showSection('snapshot')" id="nav-snapshot">
+        <span class="icon">💾</span> Snapshot
+      </button>
+      <button class="sidebar-link" onclick="showSection('adminpowers')" id="nav-adminpowers">
+        <span class="icon">⚡</span> Admin Powers
+      </button>
+    </div>
+
+    <div class="main-content">
+      <!-- Manage Players -->
+      <div class="section active" id="section-manage">
+        <div class="page-title">Manage Players <span class="badge" id="player-count">0</span></div>
+        <div class="search-bar">
+          <input type="text" placeholder="Search players by name, IGN, rank..." id="player-search" oninput="filterPlayers()">
+        </div>
+        <div id="player-list"></div>
+      </div>
+
+      <!-- Add Player -->
+      <div class="section" id="section-add">
+        <div class="page-title">Add New Player</div>
+        <div class="card">
+          <form id="add-player-form" onsubmit="addPlayer(event)">
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label">Real Name *</label>
+                <input type="text" class="input" name="real_name" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">In-Game Name *</label>
+                <input type="text" class="input" name="in_game_name" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Age</label>
+                <input type="number" class="input" name="age" min="1" max="99">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Rank *</label>
+                <select class="select" name="rank" required>
+                  <option value="">Select rank</option>
+                  <option value="Iron">Iron (Free)</option>
+                  <option value="Bronze">Bronze (Free)</option>
+                  <option value="Silver">Silver (₹5,000)</option>
+                  <option value="Gold">Gold (₹7,000)</option>
+                  <option value="Platinum">Platinum (₹10,000)</option>
+                  <option value="Diamond">Diamond (₹15,000)</option>
+                  <option value="Ascendant">Ascendant (₹25,000)</option>
+                  <option value="Immortal">Immortal (₹30,000)</option>
+                  <option value="Special">Special (₹40,000)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Agent Type</label>
+                <select class="select" name="agent_type">
+                  <option value="">Select type</option>
+                  <option value="Duelist">Duelist</option>
+                  <option value="Initiator">Initiator</option>
+                  <option value="Controller">Controller</option>
+                  <option value="Sentinel">Sentinel</option>
+                  <option value="Flex">Flex</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Photo</label>
+                <input type="file" class="input" name="photo" accept="image/*">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Achievements</label>
+              <textarea class="textarea" name="achievements" rows="2" placeholder="Tournament wins, rankings, etc."></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Remarks</label>
+              <textarea class="textarea" name="remarks" rows="2" placeholder="Additional notes"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg mt-8">Add Player</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Sessions -->
+      <div class="section" id="section-sessions">
+        <div class="page-title">Bidder Sessions</div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Club</th><th>IP</th><th>Connected</th><th>User Agent</th><th>Action</th></tr>
+              </thead>
+              <tbody id="sessions-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Snapshot -->
+      <div class="section" id="section-snapshot">
+        <div class="page-title">Snapshot Management</div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Load Snapshot</div>
+            <p class="text-sm text-muted mt-8 mb-16">Upload a snapshot.log file to restore auction state.</p>
+            <form id="load-snapshot-form" onsubmit="loadSnapshot(event)">
+              <input type="file" class="input" name="snapshot" accept=".log,.json">
+              <button type="submit" class="btn btn-warning mt-8">⚠ Load Snapshot</button>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-title">Download Snapshot</div>
+            <p class="text-sm text-muted mt-8 mb-16">Download current auction state as a snapshot file.</p>
+            <a href="/api/snapshot/download" class="btn btn-primary">📥 Download snapshot.log</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Powers (expandable admin section) -->
+      <div class="section" id="section-adminpowers">
+        <div class="page-title">Admin Powers</div>
+        <p class="text-muted mb-16">All admin operations available from here.</p>
+
+        <div class="expandable open">
+          <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
+            💰 Bidding Controls <span class="expandable-arrow">▼</span>
+          </div>
+          <div class="expandable-content">
+            <div class="btn-group mb-16">
+              <button class="btn btn-primary" onclick="nextPlayer()">▶ Next Player</button>
+              <button class="btn btn-danger" onclick="markUnsold()">✕ Mark Unsold</button>
+              <button class="btn btn-success" onclick="sellPlayer()">🔨 Sell Player</button>
+              <button class="btn btn-warning" onclick="reverseBid()">↩ Reverse Bid</button>
+            </div>
+            <div class="card-title mb-8">Place Bid</div>
+            <div class="grid-4" id="sa-club-buttons"></div>
+          </div>
+        </div>
+
+        <div class="expandable">
+          <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
+            ✏️ Edit Data <span class="expandable-arrow">▼</span>
+          </div>
+          <div class="expandable-content">
+            <div class="grid-2">
+              <div>
+                <div class="form-group">
+                  <label class="form-label">Club</label>
+                  <select class="select" id="sa-edit-balance-club"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">New Balance (₹)</label>
+                  <input type="number" class="input" id="sa-edit-balance-amount">
+                </div>
+                <button class="btn btn-primary" onclick="saEditBalance()">Update Balance</button>
+              </div>
+              <div>
+                <div class="form-group">
+                  <label class="form-label">Player S/N</label>
+                  <input type="number" class="input" id="sa-edit-sold-player">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">New Club</label>
+                  <select class="select" id="sa-edit-sold-club"></select>
+                </div>
+                <button class="btn btn-primary" onclick="saEditSoldTo()">Update Sold To</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="expandable">
+          <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
+            📋 Logs <span class="expandable-arrow">▼</span>
+          </div>
+          <div class="expandable-content">
+            <div class="log-container" id="sa-logs-container"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Player Modal -->
+  <div class="modal-overlay" id="edit-modal">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-title">Edit Player</div>
+      <form id="edit-player-form" onsubmit="savePlayerEdit(event)">
+        <input type="hidden" name="serial_number" id="edit-sn">
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Real Name</label>
+            <input type="text" class="input" name="real_name" id="edit-real-name">
+          </div>
+          <div class="form-group">
+            <label class="form-label">In-Game Name</label>
+            <input type="text" class="input" name="in_game_name" id="edit-ign">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Age</label>
+            <input type="number" class="input" name="age" id="edit-age">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Rank</label>
+            <select class="select" name="rank" id="edit-rank">
+              <option value="Iron">Iron</option><option value="Bronze">Bronze</option>
+              <option value="Silver">Silver</option><option value="Gold">Gold</option>
+              <option value="Platinum">Platinum</option><option value="Diamond">Diamond</option>
+              <option value="Ascendant">Ascendant</option><option value="Immortal">Immortal</option>
+              <option value="Special">Special</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Agent Type</label>
+            <select class="select" name="agent_type" id="edit-agent">
+              <option value="Duelist">Duelist</option><option value="Initiator">Initiator</option>
+              <option value="Controller">Controller</option><option value="Sentinel">Sentinel</option>
+              <option value="Flex">Flex</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Achievements</label>
+          <textarea class="textarea" name="achievements" id="edit-achievements" rows="2"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Remarks</label>
+          <textarea class="textarea" name="remarks" id="edit-remarks" rows="2"></textarea>
+        </div>
+        <div class="btn-group mt-8">
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+          <button type="button" class="btn" onclick="closeEditModal()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/ws.js"></script>
+  <script src="/static/js/super_admin.js"></script>
+</body>
+</html>

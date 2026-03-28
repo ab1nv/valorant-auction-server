@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Valorant Auction — Bidder</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div id="ws-status" class="connection-status ws-disconnected"><span class="dot"></span>Connecting...</div>
+
+  <div class="dashboard">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <h1>⚔ Auction</h1>
+        <p id="club-name-label">Bidder</p>
+      </div>
+      <button class="sidebar-link active" onclick="showSection('auction')" id="nav-auction">
+        <span class="icon">🎯</span> Live Auction
+      </button>
+      <button class="sidebar-link" onclick="showSection('team')" id="nav-team">
+        <span class="icon">👥</span> My Team
+      </button>
+      <button class="sidebar-link" onclick="showSection('transactions')" id="nav-transactions">
+        <span class="icon">💳</span> Transactions
+      </button>
+      <button class="sidebar-link" onclick="showSection('notes')" id="nav-notes">
+        <span class="icon">📝</span> Notes
+      </button>
+      <button class="sidebar-link" onclick="showSection('guide')" id="nav-guide">
+        <span class="icon">📖</span> Auction Guide
+      </button>
+    </div>
+
+    <div class="main-content">
+      <!-- Live Auction -->
+      <div class="section active" id="section-auction">
+        <div class="page-title">Live Auction <span class="badge" id="bidder-phase">WAITING</span></div>
+        
+        <div class="grid-2">
+          <div>
+            <!-- Current Player -->
+            <div class="card">
+              <div class="card-title">Current Player</div>
+              <div id="bidder-current-player" class="mt-8">
+                <p class="text-muted">Waiting for auction to start...</p>
+              </div>
+            </div>
+
+            <!-- Current Bids -->
+            <div class="card">
+              <div class="card-title">Bidding Activity</div>
+              <div id="bidder-current-bids" class="mt-8">
+                <p class="text-muted text-sm">No bids yet</p>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <!-- My Balance -->
+            <div class="card">
+              <div class="balance-display">
+                <div class="balance-label">Available Balance</div>
+                <div class="balance-amount" id="bidder-balance">₹0</div>
+              </div>
+            </div>
+
+            <!-- Upcoming Players -->
+            <div class="card">
+              <div class="card-title">Next Up</div>
+              <div id="bidder-upcoming" class="mt-8">
+                <p class="text-muted text-sm">No upcoming players</p>
+              </div>
+            </div>
+
+            <!-- Auction Progress -->
+            <div class="card">
+              <div class="card-title">Auction Progress</div>
+              <div class="mt-8">
+                <div class="flex flex-between mb-8">
+                  <span class="text-sm text-muted">Players Auctioned</span>
+                  <span class="text-sm fw-600" id="bidder-auctioned">0</span>
+                </div>
+                <div class="flex flex-between">
+                  <span class="text-sm text-muted">Total Players</span>
+                  <span class="text-sm fw-600" id="bidder-total">0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- My Team -->
+      <div class="section" id="section-team">
+        <div class="page-title">My Team</div>
+        <div id="bidder-team-list">
+          <p class="text-muted">No players bought yet.</p>
+        </div>
+      </div>
+
+      <!-- Transactions -->
+      <div class="section" id="section-transactions">
+        <div class="page-title">My Transactions</div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Player</th><th>Rank</th><th>Agent</th><th>Price</th></tr></thead>
+              <tbody id="bidder-transactions"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notes -->
+      <div class="section" id="section-notes">
+        <div class="page-title">My Notes</div>
+        <div class="card">
+          <textarea class="textarea" id="bidder-notes" rows="15" 
+                    placeholder="Use this space to plan your strategy, track players you want, set max bids..."
+                    oninput="saveNotes()"></textarea>
+          <p class="text-sm text-muted mt-8">Auto-saved to your browser</p>
+        </div>
+      </div>
+
+      <!-- Guide -->
+      <div class="section" id="section-guide">
+        <div class="page-title">Auction Guide</div>
+        <div class="card" id="guide-content">
+          <p class="text-muted">Loading guide...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/ws.js"></script>
+  <script src="/static/js/bidder.js"></script>
+</body>
+</html>

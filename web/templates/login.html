@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Valorant Auction — Login</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div class="login-container">
+    <div class="login-box">
+      <h1>VALORANT AUCTION</h1>
+      <p class="subtitle" id="role-label">Login to continue</p>
+      
+      <div class="login-error" id="login-error"></div>
+
+      <div id="club-select-group" class="form-group" style="display:none;">
+        <label class="form-label">Select Your Club</label>
+        <select class="select" id="club-select"></select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" class="input" id="password" placeholder="Enter password" autofocus>
+      </div>
+
+      <button class="btn btn-primary btn-lg" style="width:100%; margin-top:8px;" id="login-btn" onclick="doLogin()">
+        Login
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const path = window.location.pathname;
+    const roleMap = {
+      'super_admin': 'Super Admin',
+      'admin': 'Admin',
+      'bidder': 'Auction Bidder',
+      'stream_mod': 'Stream Moderator'
+    };
+
+    let role = 'admin';
+    for (const r of Object.keys(roleMap)) {
+      if (path.includes(r)) { role = r; break; }
+    }
+
+    document.getElementById('role-label').textContent = roleMap[role] || 'Login';
+
+    // For bidders, show club selection
+    if (role === 'bidder') {
+      document.getElementById('club-select-group').style.display = 'block';
+      // Fetch clubs from config
+      fetch('/api/auth', { method: 'OPTIONS' }).catch(() => {});
+      const select = document.getElementById('club-select');
+      for (let i = 1; i <= 8; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = 'Club ' + i;
+        select.appendChild(opt);
+      }
+      // Try to get actual club names
+      fetch('/assets/clubs.json').then(r => r.json()).then(clubs => {
+        select.innerHTML = '';
+        clubs.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+      }).catch(() => {});
+    }
+
+    document.getElementById('password').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doLogin();
+    });
+
+    async function doLogin() {
+      const password = document.getElementById('password').value;
+      const clubId = role === 'bidder' ? parseInt(document.getElementById('club-select').value) : 0;
+      const errEl = document.getElementById('login-error');
+      const btn = document.getElementById('login-btn');
+      
+      btn.disabled = true;
+      btn.textContent = 'Authenticating...';
+      errEl.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role, password, club_id: clubId })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) {
+          throw new Error(data.error || 'Authentication failed');
+        }
+
+        // Redirect to dashboard
+        const redirectMap = {
+          'super_admin': '/super-admin',
+          'admin': '/admin',
+          'bidder': '/bidder/' + clubId,
+          'stream_mod': '/stream-mod'
+        };
+        window.location.href = redirectMap[role] || '/';
+      } catch (e) {
+        errEl.textContent = e.message;
+        errEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    }
+  </script>
+</body>
+</html>
