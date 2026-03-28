@@ -6,16 +6,10 @@ import (
 )
 
 type ClubConfig struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
-	Logo string `json:"logo"`
-}
-
-type Passwords struct {
-	SuperAdmin string `json:"super_admin"`
-	Admin      string `json:"admin"`
-	Bidder     string `json:"bidder"`
-	StreamMod  string `json:"stream_mod"`
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Logo     string `json:"logo"`
+	Password string `json:"password"`
 }
 
 type BidIncrements struct {
@@ -24,18 +18,17 @@ type BidIncrements struct {
 }
 
 type Config struct {
-	ServerPort             int            `json:"server_port"`
-	Passwords              Passwords      `json:"passwords"`
-	Clubs                  []ClubConfig   `json:"clubs"`
-	StartingBalance        int            `json:"starting_balance"`
-	MaxPlayersPerTeam      int            `json:"max_players_per_team"`
-	MinPlayersPerTeam      int            `json:"min_players_per_team"`
-	MainPlayers            int            `json:"main_players"`
-	SubstitutePlayers      int            `json:"substitute_players"`
-	Pricing                map[string]int `json:"pricing"`
-	BidIncrements          BidIncrements  `json:"bid_increments"`
-	HighTierRanks          []string       `json:"high_tier_ranks"`
-	SnapshotIntervalSeconds int           `json:"snapshot_interval_seconds"`
+	ServerPort              int            `json:"server_port"`
+	Clubs                   []ClubConfig   `json:"clubs"`
+	StartingBalance         int            `json:"starting_balance"`
+	MaxPlayersPerTeam       int            `json:"max_players_per_team"`
+	MinPlayersPerTeam       int            `json:"min_players_per_team"`
+	MainPlayers             int            `json:"main_players"`
+	SubstitutePlayers       int            `json:"substitute_players"`
+	Pricing                 map[string]int `json:"pricing"`
+	BidIncrements           BidIncrements  `json:"bid_increments"`
+	HighTierRanks           []string       `json:"high_tier_ranks"`
+	SnapshotIntervalSeconds int            `json:"snapshot_interval_seconds"`
 }
 
 func (c *Config) IsHighTier(rank string) bool {
@@ -59,6 +52,19 @@ func (c *Config) GetBasePrice(rank string) int {
 		return price
 	}
 	return 0
+}
+
+// GetClubPassword returns the password for a specific club ID
+func (c *Config) GetClubPassword(clubID int) string {
+	for _, club := range c.Clubs {
+		if club.ID == clubID {
+			if club.Password == "" {
+				return "12345678"
+			}
+			return club.Password
+		}
+	}
+	return "12345678"
 }
 
 func Load(path string) (*Config, error) {

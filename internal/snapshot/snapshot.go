@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"sync"
 	"time"
@@ -14,6 +13,12 @@ type Event struct {
 	Action    string      `json:"action"`
 	Timestamp time.Time   `json:"timestamp"`
 	Data      interface{} `json:"data,omitempty"`
+}
+
+type CheckpointInfo struct {
+	Index     int       `json:"index"`
+	Timestamp time.Time `json:"timestamp"`
+	LineNum   int       `json:"-"`
 }
 
 type Engine struct {
@@ -33,18 +38,20 @@ func NewEngine(filePath string, intervalSeconds int, getFullState func() map[str
 		return nil, fmt.Errorf("failed to open snapshot file: %w", err)
 	}
 
+	if intervalSeconds <= 0 {
+		intervalSeconds = 120
+	}
+
 	e := &Engine{
 		file:         f,
-		writer:       bufio.NewWriterSize(f, 8192), // 8KB buffer
+		writer:       bufio.NewWriterSize(f, 8192),
 		filePath:     filePath,
 		ticker:       time.NewTicker(time.Duration(intervalSeconds) * time.Second),
 		stopCh:       make(chan struct{}),
 		getFullState: getFullState,
 	}
 
-	// Periodic checkpoint and flush
 	go e.periodicFlush()
-
 	return e, nil
 }
 
@@ -66,14 +73,12 @@ func (e *Engine) AppendEvent(event Event) {
 
 	data, err := json.Marshal(event)
 	if err != nil {
-		log.Printf("[SNAPSHOT] Failed to marshal event: %v", err)
 		return
 	}
 
 	e.writer.Write(data)
 	e.writer.WriteByte('\n')
 
-	// Flush on critical events
 	switch event.Action {
 	case "sell_player", "edit_balance", "edit_sold_to", "edit_price", "mark_unsold", "restore_snapshot":
 		e.writer.Flush()
@@ -81,7 +86,7 @@ func (e *Engine) AppendEvent(event Event) {
 	}
 }
 
-// WriteCheckpoint writes a full state checkpoint
+// WriteCheckpoint writes a full state checkpoint (no console log)
 func (e *Engine) WriteCheckpoint() {
 	if e.getFullState == nil {
 		return
@@ -99,7 +104,6 @@ func (e *Engine) WriteCheckpoint() {
 
 	data, err := json.Marshal(checkpoint)
 	if err != nil {
-		log.Printf("[SNAPSHOT] Failed to marshal checkpoint: %v", err)
 		return
 	}
 
@@ -107,66 +111,114 @@ func (e *Engine) WriteCheckpoint() {
 	e.writer.WriteByte('\n')
 	e.writer.Flush()
 	e.file.Sync()
-
-	log.Printf("[SNAPSHOT] Checkpoint written")
 }
 
 // LoadSnapshot reads a snapshot file and returns the last checkpoint data
 func LoadSnapshot(filePath string) (map[string]interface{}, []Event, error) {
-	f, err := os.Open(filePath)
+	lines, err := readAllLines(filePath)
 	if err != nil {
 		return nil, nil, err
 	}
+
+	lastCheckpointLine := -1
+	for i, line := range lines {
+		var re struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal([]byte(line), &re) == nil && re.Action == "CHECKPOINT" {
+			lastCheckpointLine = i
+		}
+	}
+
+	if lastCheckpointLine < 0 {
+		return nil, nil, nil
+	}
+
+	var checkpoint struct {
+		Data map[string]interface{} `json:"data"`
+	}
+	json.Unmarshal([]byte(lines[lastCheckpointLine]), &checkpoint)
+
+	var events []Event
+	for i := lastCheckpointLine + 1; i < len(lines); i++ {
+		var event Event
+		if json.Unmarshal([]byte(lines[i]), &event) == nil && event.Action != "CHECKPOINT" {
+			events = append(events, event)
+		}
+	}
+
+	return checkpoint.Data, events, nil
+}
+
+// LoadAllCheckpoints returns all checkpoints with timestamps, sorted newest first
+func LoadAllCheckpoints(filePath string) ([]CheckpointInfo, []string, error) {
+	lines, err := readAllLines(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var checkpoints []CheckpointInfo
+	for i, line := range lines {
+		var entry struct {
+			Action    string    `json:"action"`
+			Timestamp time.Time `json:"timestamp"`
+		}
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.Action == "CHECKPOINT" {
+			checkpoints = append(checkpoints, CheckpointInfo{
+				Timestamp: entry.Timestamp,
+				LineNum:   i,
+			})
+		}
+	}
+
+	// Reverse to get newest first and assign index
+	for i, j := 0, len(checkpoints)-1; i < j; i, j = i+1, j-1 {
+		checkpoints[i], checkpoints[j] = checkpoints[j], checkpoints[i]
+	}
+	for i := range checkpoints {
+		checkpoints[i].Index = i
+	}
+
+	return checkpoints, lines, nil
+}
+
+// RestoreCheckpoint restores state from a specific checkpoint index
+func RestoreCheckpoint(filePath string, index int) (map[string]interface{}, error) {
+	checkpoints, lines, err := LoadAllCheckpoints(filePath)
+	if err != nil {
+		return nil, err
+	}
+	if index < 0 || index >= len(checkpoints) {
+		return nil, fmt.Errorf("invalid checkpoint index %d (have %d checkpoints)", index, len(checkpoints))
+	}
+
+	lineNum := checkpoints[index].LineNum
+	var checkpoint struct {
+		Data map[string]interface{} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(lines[lineNum]), &checkpoint); err != nil {
+		return nil, err
+	}
+	return checkpoint.Data, nil
+}
+
+func readAllLines(filePath string) ([]string, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return nil, err
+	}
 	defer f.Close()
 
-	var lastCheckpoint map[string]interface{}
-	var eventsAfterCheckpoint []Event
-	lastCheckpointLine := -1
-
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024) // 1MB max line
-	lineNum := 0
-
-	// First pass: find last checkpoint
-	type rawEvent struct {
-		Action string          `json:"action"`
-		Data   json.RawMessage `json:"data"`
-	}
-
 	var lines []string
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 2*1024*1024), 2*1024*1024) // 2MB max line
 	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-		line := scanner.Text()
-		var re rawEvent
-		if err := json.Unmarshal([]byte(line), &re); err == nil {
-			if re.Action == "CHECKPOINT" {
-				lastCheckpointLine = lineNum
-			}
-		}
-		lineNum++
-	}
-
-	if lastCheckpointLine >= 0 {
-		// Parse checkpoint
-		var checkpoint struct {
-			Data map[string]interface{} `json:"data"`
-		}
-		if err := json.Unmarshal([]byte(lines[lastCheckpointLine]), &checkpoint); err == nil {
-			lastCheckpoint = checkpoint.Data
-		}
-
-		// Parse events after checkpoint
-		for i := lastCheckpointLine + 1; i < len(lines); i++ {
-			var event Event
-			if err := json.Unmarshal([]byte(lines[i]), &event); err == nil {
-				if event.Action != "CHECKPOINT" {
-					eventsAfterCheckpoint = append(eventsAfterCheckpoint, event)
-				}
-			}
+		text := scanner.Text()
+		if text != "" {
+			lines = append(lines, text)
 		}
 	}
-
-	return lastCheckpoint, eventsAfterCheckpoint, nil
+	return lines, scanner.Err()
 }
 
 // Close flushes and closes the snapshot file
@@ -177,29 +229,25 @@ func (e *Engine) Close() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	e.WriteCheckpointLocked()
+	e.writeCheckpointLocked()
 	e.writer.Flush()
 	return e.file.Close()
 }
 
-// WriteCheckpointLocked writes checkpoint without acquiring the lock (caller must hold lock)
-func (e *Engine) WriteCheckpointLocked() {
+func (e *Engine) writeCheckpointLocked() {
 	if e.getFullState == nil {
 		return
 	}
-
 	state := e.getFullState()
 	checkpoint := map[string]interface{}{
 		"action":    "CHECKPOINT",
 		"timestamp": time.Now(),
 		"data":      state,
 	}
-
 	data, err := json.Marshal(checkpoint)
 	if err != nil {
 		return
 	}
-
 	e.writer.Write(data)
 	e.writer.WriteByte('\n')
 }
@@ -218,7 +266,7 @@ func (e *Engine) Reset() error {
 	}
 	e.file = f
 	e.writer = bufio.NewWriterSize(f, 8192)
-	e.WriteCheckpointLocked()
+	e.writeCheckpointLocked()
 	e.writer.Flush()
 	return nil
 }

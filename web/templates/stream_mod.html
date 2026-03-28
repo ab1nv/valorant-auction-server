@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Valorant Auction — Stream Mod</title>
+  <title>Valorant Auction - Stream Mod</title>
   <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0">
+  <style>.icon { font-family: 'Material Symbols Rounded'; font-size: 20px; vertical-align: middle; }</style>
 </head>
 <body>
   <div id="ws-status" class="connection-status ws-disconnected"><span class="dot"></span>Connecting...</div>
@@ -12,54 +14,51 @@
   <div class="dashboard">
     <div class="sidebar">
       <div class="sidebar-header">
-        <h1>⚔ Auction</h1>
+        <h1>Auction</h1>
         <p>Stream Moderator</p>
       </div>
       <p class="text-sm text-muted" style="padding:0 12px; margin-bottom:12px;">Scene Controls</p>
       <button class="sidebar-link" onclick="setScene('balance_check')" id="scene-balance_check">
-        <span class="icon">💰</span> Balance Check
+        <span class="icon">account_balance_wallet</span> Balance Check
       </button>
       <button class="sidebar-link" onclick="setScene('bidding_mode')" id="scene-bidding_mode">
-        <span class="icon">🔨</span> Bidding Mode
+        <span class="icon">gavel</span> Bidding Mode
       </button>
       <button class="sidebar-link" onclick="setScene('player_view')" id="scene-player_view">
-        <span class="icon">👤</span> Player View
+        <span class="icon">person</span> Player View
       </button>
       <button class="sidebar-link" onclick="showTeamSelect()" id="scene-team_check">
-        <span class="icon">👥</span> Team Check
+        <span class="icon">groups</span> Team Check
       </button>
       <button class="sidebar-link" onclick="setScene('intermission')" id="scene-intermission">
-        <span class="icon">⏸</span> Intermission
+        <span class="icon">pause_circle</span> Intermission
       </button>
       <button class="sidebar-link" onclick="setScene('none')" id="scene-none" style="margin-top:auto;">
-        <span class="icon">❌</span> Clear Scene
+        <span class="icon">close</span> Clear Scene
       </button>
     </div>
 
     <div class="main-content">
       <div class="page-title">HUD Control <span class="badge" id="current-scene-badge">NONE</span></div>
 
-      <!-- Scene buttons (large, centered) -->
       <div class="grid-3 mb-16" id="scene-buttons-grid">
-        <button class="scene-btn" onclick="setScene('balance_check')">💰 Balance Check</button>
-        <button class="scene-btn" onclick="setScene('bidding_mode')">🔨 Bidding Mode</button>
-        <button class="scene-btn" onclick="setScene('player_view')">👤 Player View</button>
-        <button class="scene-btn" onclick="showTeamSelect()">👥 Team Check</button>
-        <button class="scene-btn" onclick="requestIntermission()">⏸ Intermission</button>
-        <button class="scene-btn" onclick="setScene('none')">❌ Clear</button>
+        <button class="scene-btn" onclick="setScene('balance_check')"><span class="icon">account_balance_wallet</span> Balance Check</button>
+        <button class="scene-btn" onclick="setScene('bidding_mode')"><span class="icon">gavel</span> Bidding Mode</button>
+        <button class="scene-btn" onclick="setScene('player_view')"><span class="icon">person</span> Player View</button>
+        <button class="scene-btn" onclick="showTeamSelect()"><span class="icon">groups</span> Team Check</button>
+        <button class="scene-btn" onclick="requestIntermission()"><span class="icon">pause_circle</span> Intermission</button>
+        <button class="scene-btn" onclick="setScene('none')"><span class="icon">close</span> Clear</button>
       </div>
 
-      <!-- Team Select (hidden by default) -->
       <div class="card" id="team-select-panel" style="display:none;">
         <div class="card-title">Select Club for Team Check</div>
         <div class="grid-4 mt-8" id="team-select-buttons"></div>
       </div>
 
-      <!-- Live Preview -->
       <div class="card mt-16">
         <div class="card-header">
           <span class="card-title">Live Preview</span>
-          <span class="text-sm text-muted" id="preview-info">1920×1080</span>
+          <span class="text-sm text-muted" id="preview-info">1920x1080</span>
         </div>
         <div style="position:relative; width:100%; padding-bottom:56.25%; border-radius:var(--radius); overflow:hidden; border:1px solid var(--border); background:#000;">
           <iframe src="/obs" id="obs-preview" 
@@ -68,7 +67,6 @@
         </div>
       </div>
 
-      <!-- Status -->
       <div class="card mt-16">
         <div class="grid-3">
           <div><span class="text-sm text-muted">Current Scene</span><div class="fw-600" id="info-scene">None</div></div>

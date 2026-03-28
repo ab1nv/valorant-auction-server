@@ -44,12 +44,10 @@ func NewServer(cfg *config.Config, appState *state.AuctionState, hub *ws.Hub, sn
 		},
 	}
 
-	// Hook up state broadcasting
 	appState.SetBroadcast(func(msgType string, data interface{}) {
 		s.broadcastState(msgType)
 	})
 
-	// Hook up snapshot
 	appState.SetSnapshot(func(event state.SnapshotEvent) {
 		if snap != nil {
 			snap.AppendEvent(snapshotpkg.Event{
@@ -73,27 +71,27 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("assets"))))
 	s.mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("web/static"))))
 
-	// Login pages
+	// Pages
 	s.mux.HandleFunc("/", s.handleIndex)
 	s.mux.HandleFunc("/login/", s.handleLoginPage)
-
-	// Auth API
-	s.mux.HandleFunc("/api/auth", s.handleAuth)
-
-	// Dashboard pages (cookie-based auth check in handler)
-	s.mux.HandleFunc("/super-admin", s.handleDashboardPage("super_admin", "web/templates/super_admin.html"))
-	s.mux.HandleFunc("/admin", s.handleDashboardPage("admin", "web/templates/admin.html"))
+	s.mux.HandleFunc("/super-admin", s.requireAuth("super_admin", "web/templates/super_admin.html"))
+	s.mux.HandleFunc("/admin", s.requireAuth("admin", "web/templates/admin.html"))
 	s.mux.HandleFunc("/bidder/", s.handleBidderPage)
-	s.mux.HandleFunc("/stream-mod", s.handleDashboardPage("stream_mod", "web/templates/stream_mod.html"))
-	s.mux.HandleFunc("/obs", s.handleOBSPage)
+	s.mux.HandleFunc("/stream-mod", s.requireAuth("stream_mod", "web/templates/stream_mod.html"))
+	s.mux.HandleFunc("/obs", s.servePage("web/templates/obs.html"))
+
+	// Auth
+	s.mux.HandleFunc("/api/auth", s.handleAuth)
+	s.mux.HandleFunc("/api/clubs", s.handleClubsList)
 
 	// WebSocket
 	s.mux.HandleFunc("/ws", s.handleWebSocket)
 
-	// API endpoints
+	// API endpoints — all require auth token
 	s.mux.HandleFunc("/api/state", s.auth.AuthMiddleware(
 		[]string{"super_admin", "admin", "bidder", "stream_mod"}, s.handleGetState))
 	s.mux.HandleFunc("/api/players", s.handlePlayers)
+	s.mux.HandleFunc("/api/players/reload", s.handleReloadPlayers)
 	s.mux.HandleFunc("/api/players/", s.handlePlayerByID)
 	s.mux.HandleFunc("/api/bid", s.auth.AuthMiddleware(
 		[]string{"super_admin", "admin"}, s.handleBid))
@@ -114,47 +112,39 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/reorder", s.auth.AuthMiddleware(
 		[]string{"super_admin", "admin"}, s.handleReorder))
 	s.mux.HandleFunc("/api/scene", s.auth.AuthMiddleware(
-		[]string{"super_admin", "stream_mod"}, s.handleScene))
+		[]string{"super_admin", "admin", "stream_mod"}, s.handleScene))
 	s.mux.HandleFunc("/api/intermission", s.auth.AuthMiddleware(
 		[]string{"super_admin", "admin", "stream_mod"}, s.handleIntermission))
 	s.mux.HandleFunc("/api/revoke-session", s.auth.AuthMiddleware(
 		[]string{"super_admin"}, s.handleRevokeSession))
-	s.mux.HandleFunc("/api/snapshot/load", s.auth.AuthMiddleware(
-		[]string{"super_admin"}, s.handleLoadSnapshot))
+	s.mux.HandleFunc("/api/snapshots", s.auth.AuthMiddleware(
+		[]string{"super_admin"}, s.handleListSnapshots))
+	s.mux.HandleFunc("/api/snapshot/restore", s.auth.AuthMiddleware(
+		[]string{"super_admin"}, s.handleRestoreSnapshot))
 	s.mux.HandleFunc("/api/snapshot/download", s.auth.AuthMiddleware(
 		[]string{"super_admin"}, s.handleDownloadSnapshot))
+	s.mux.HandleFunc("/api/receipt", s.auth.AuthMiddleware(
+		[]string{"super_admin", "admin"}, s.handleReceipt))
 }
 
-// broadcastState sends updated state to all connected clients based on their role
 func (s *Server) broadcastState(msgType string) {
 	adminState := s.state.GetAdminState()
 	obsState := s.state.GetOBSState()
 	superAdminState := s.state.GetSuperAdminState()
 
-	// Send to admins
 	if data, err := json.Marshal(state.WSMessage{Type: msgType, Data: adminState}); err == nil {
 		s.hub.BroadcastToRole("admin", data)
 	}
-
-	// Send to super admins
 	if data, err := json.Marshal(state.WSMessage{Type: msgType, Data: superAdminState}); err == nil {
 		s.hub.BroadcastToRole("super_admin", data)
 	}
-
-	// Send to stream mods
 	if data, err := json.Marshal(state.WSMessage{Type: msgType, Data: obsState}); err == nil {
 		s.hub.BroadcastToRole("stream_mod", data)
-	}
-
-	// Send to OBS
-	if msgType == "player_sold" {
-		obsState.PlaySound = "hammer"
 	}
 	if data, err := json.Marshal(state.WSMessage{Type: msgType, Data: obsState}); err == nil {
 		s.hub.BroadcastToRole("obs", data)
 	}
 
-	// Send to each bidder
 	for _, club := range s.cfg.Clubs {
 		bidderState := s.state.GetBidderState(club.ID)
 		if data, err := json.Marshal(state.WSMessage{Type: msgType, Data: bidderState}); err == nil {
@@ -169,27 +159,33 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Redirect(w, r, "/login/admin", http.StatusFound)
+	http.Redirect(w, r, "/admin", http.StatusFound)
 }
 
 func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, "web/templates/login.html")
 }
 
-func (s *Server) handleDashboardPage(role, templatePath string) http.HandlerFunc {
+func (s *Server) servePage(path string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Check cookie auth
+		http.ServeFile(w, r, path)
+	}
+}
+
+// requireAuth checks for a valid token cookie. If missing, redirects to login.
+// The login page auto-submits for non-bidder roles (no password needed).
+func (s *Server) requireAuth(role, pagePath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("auth_token")
-		if err != nil {
-			http.Redirect(w, r, "/login/"+role, http.StatusFound)
-			return
+		if err == nil {
+			info := s.auth.ValidateToken(cookie.Value)
+			if info != nil {
+				http.ServeFile(w, r, pagePath)
+				return
+			}
 		}
-		info := s.auth.ValidateToken(cookie.Value)
-		if info == nil || info.Role != role {
-			http.Redirect(w, r, "/login/"+role, http.StatusFound)
-			return
-		}
-		http.ServeFile(w, r, templatePath)
+		// No valid token — redirect to login (which auto-submits for non-bidder)
+		http.Redirect(w, r, "/login/"+role, http.StatusFound)
 	}
 }
 
@@ -205,10 +201,6 @@ func (s *Server) handleBidderPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFile(w, r, "web/templates/bidder.html")
-}
-
-func (s *Server) handleOBSPage(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, "web/templates/obs.html")
 }
 
 // Auth handler
@@ -239,18 +231,18 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If bidder, disconnect previous WebSocket connections
 	if req.Role == "bidder" {
 		s.hub.DisconnectClub(req.ClubID)
 	}
 
+	// Same-origin cookie (page + API are both on same trycloudflare.com domain)
 	http.SetCookie(w, &http.Cookie{
 		Name:     "auth_token",
 		Value:    token,
 		Path:     "/",
-		HttpOnly: false, // JS needs to read it for WebSocket
+		HttpOnly: false,
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   86400, // 24 hours
+		MaxAge:   86400,
 	})
 
 	jsonResponse(w, map[string]interface{}{
@@ -260,13 +252,25 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Clubs list (no auth — used for login page dropdown)
+func (s *Server) handleClubsList(w http.ResponseWriter, r *http.Request) {
+	type clubInfo struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+	}
+	clubs := make([]clubInfo, len(s.cfg.Clubs))
+	for i, c := range s.cfg.Clubs {
+		clubs[i] = clubInfo{ID: c.ID, Name: c.Name}
+	}
+	jsonResponse(w, clubs)
+}
+
 // WebSocket handler
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	role := r.URL.Query().Get("role")
 	clubIDStr := r.URL.Query().Get("club_id")
 
-	// OBS doesn't need auth
 	if role != "obs" {
 		if token == "" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -299,11 +303,9 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	go client.WritePump()
 	go client.ReadPump(func(c *ws.Client, msg []byte) {
-		// Handle incoming WS messages from clients if needed
 		s.handleWSMessage(c, msg)
 	})
 
-	// Send initial state
 	s.sendInitialState(client)
 }
 
@@ -332,8 +334,6 @@ func (s *Server) handleWSMessage(client *ws.Client, msg []byte) {
 	if err := json.Unmarshal(msg, &wsMsg); err != nil {
 		return
 	}
-	// WebSocket messages from clients can be handled here for future features
-	log.Printf("[WS] Received message type=%s from role=%s", wsMsg.Type, client.Role)
 }
 
 // API handlers
@@ -356,35 +356,28 @@ func (s *Server) handleGetState(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, data)
 }
 
+
 func (s *Server) handlePlayers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
-		// Add player — requires admin or super_admin
-		token := r.Header.Get("X-Auth-Token")
-		if token == "" {
-			if c, err := r.Cookie("auth_token"); err == nil {
-				token = c.Value
-			}
-		}
-		info := s.auth.ValidateToken(token)
+		info, _ := s.auth.GetValidTokenInfo(r)
 		if info == nil || (info.Role != "admin" && info.Role != "super_admin") {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			jsonError(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 
-		// Handle multipart form for photo upload
-		r.ParseMultipartForm(10 << 20) // 10MB max
+		r.ParseMultipartForm(10 << 20)
 
 		var player state.Player
 		player.RealName = r.FormValue("real_name")
 		player.InGameName = r.FormValue("in_game_name")
 		player.Age, _ = strconv.Atoi(r.FormValue("age"))
 		player.Rank = r.FormValue("rank")
+		player.TrackerScore = r.FormValue("tracker_score")
 		player.Achievements = r.FormValue("achievements")
 		player.AgentType = r.FormValue("agent_type")
 		player.Remarks = r.FormValue("remarks")
 
-		// Handle photo upload
 		file, header, err := r.FormFile("photo")
 		if err == nil {
 			defer file.Close()
@@ -408,15 +401,9 @@ func (s *Server) handlePlayers(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, map[string]string{"status": "ok"})
 
 	case http.MethodGet:
-		token := r.Header.Get("X-Auth-Token")
-		if token == "" {
-			if c, err := r.Cookie("auth_token"); err == nil {
-				token = c.Value
-			}
-		}
-		info := s.auth.ValidateToken(token)
+		info, _ := s.auth.GetValidTokenInfo(r)
 		if info == nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			jsonError(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		jsonResponse(w, s.state.GetAdminState().Players)
@@ -424,6 +411,23 @@ func (s *Server) handlePlayers(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+func (s *Server) handleReloadPlayers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	info, _ := s.auth.GetValidTokenInfo(r)
+	if info == nil || (info.Role != "admin" && info.Role != "super_admin") {
+		jsonError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if err := s.state.ReloadPlayers(); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonResponse(w, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handlePlayerByID(w http.ResponseWriter, r *http.Request) {
@@ -435,18 +439,16 @@ func (s *Server) handlePlayerByID(w http.ResponseWriter, r *http.Request) {
 	}
 	info := s.auth.ValidateToken(token)
 	if info == nil || (info.Role != "admin" && info.Role != "super_admin") {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		jsonError(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	// Extract ID from path /api/players/{id}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/players/"), "/")
 	if len(parts) == 0 {
-		http.Error(w, "missing player id", http.StatusBadRequest)
+		jsonError(w, "missing player id", http.StatusBadRequest)
 		return
 	}
 
-	// Check if this is a photo upload
 	if len(parts) >= 2 && parts[1] == "photo" {
 		s.handlePlayerPhoto(w, r, parts[0])
 		return
@@ -454,7 +456,7 @@ func (s *Server) handlePlayerByID(w http.ResponseWriter, r *http.Request) {
 
 	id, err := strconv.Atoi(parts[0])
 	if err != nil {
-		http.Error(w, "invalid player id", http.StatusBadRequest)
+		jsonError(w, "invalid player id", http.StatusBadRequest)
 		return
 	}
 
@@ -491,7 +493,7 @@ func (s *Server) handlePlayerPhoto(w http.ResponseWriter, r *http.Request, idStr
 
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		http.Error(w, "invalid player id", http.StatusBadRequest)
+		jsonError(w, "invalid player id", http.StatusBadRequest)
 		return
 	}
 
@@ -514,7 +516,6 @@ func (s *Server) handlePlayerPhoto(w http.ResponseWriter, r *http.Request, idStr
 	defer dst.Close()
 	io.Copy(dst, file)
 
-	// Update player with new photo
 	adminState := s.state.GetAdminState()
 	for _, p := range adminState.Players {
 		if p.SerialNumber == id {
@@ -717,48 +718,40 @@ func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, map[string]string{"status": "ok"})
 }
 
-func (s *Server) handleLoadSnapshot(w http.ResponseWriter, r *http.Request) {
+// Snapshot endpoints
+func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
+	checkpoints, _, err := snapshotpkg.LoadAllCheckpoints("snapshot.log")
+	if err != nil {
+		jsonError(w, "failed to load snapshots: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonResponse(w, checkpoints)
+}
+
+func (s *Server) handleRestoreSnapshot(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	var req struct {
+		Index int `json:"index"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "invalid request", http.StatusBadRequest)
+		return
+	}
 
-	r.ParseMultipartForm(50 << 20) // 50MB max
-	file, _, err := r.FormFile("snapshot")
+	data, err := snapshotpkg.RestoreCheckpoint("snapshot.log", req.Index)
 	if err != nil {
-		jsonError(w, "no snapshot file uploaded", http.StatusBadRequest)
-		return
-	}
-	defer file.Close()
-
-	// Save to temp file
-	tmpPath := "snapshot_upload.tmp"
-	dst, err := os.Create(tmpPath)
-	if err != nil {
-		jsonError(w, "failed to save upload", http.StatusInternalServerError)
-		return
-	}
-	io.Copy(dst, file)
-	dst.Close()
-	defer os.Remove(tmpPath)
-
-	// Load and apply
-	checkpoint, _, err := snapshotpkg.LoadSnapshot(tmpPath)
-	if err != nil {
-		jsonError(w, "failed to parse snapshot: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if checkpoint == nil {
-		jsonError(w, "no checkpoint found in snapshot", http.StatusBadRequest)
+		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if err := s.state.RestoreFromSnapshot(checkpoint); err != nil {
+	if err := s.state.RestoreFromSnapshot(data); err != nil {
 		jsonError(w, "failed to restore: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	// Reset snapshot engine
 	if s.snapshot != nil {
 		s.snapshot.Reset()
 	}
@@ -770,6 +763,53 @@ func (s *Server) handleDownloadSnapshot(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename=snapshot.log")
 	http.ServeFile(w, r, "snapshot.log")
+}
+
+// Receipt endpoint — returns structured data for print
+func (s *Server) handleReceipt(w http.ResponseWriter, r *http.Request) {
+	adminState := s.state.GetAdminState()
+
+	type PickedPlayer struct {
+		IGN       string `json:"ign"`
+		RealName  string `json:"real_name"`
+		Rank      string `json:"rank"`
+		SoldPrice int    `json:"sold_price"`
+	}
+	type ClubReceipt struct {
+		Name          string         `json:"name"`
+		Logo          string         `json:"logo"`
+		Players       []PickedPlayer `json:"players"`
+		TotalSpent    int            `json:"total_spent"`
+		PurseRemaining int           `json:"purse_remaining"`
+		PlayerCount   int            `json:"player_count"`
+	}
+
+	var receipts []ClubReceipt
+	for _, club := range adminState.Clubs {
+		cr := ClubReceipt{
+			Name:           club.Name,
+			Logo:           club.Logo,
+			PurseRemaining: club.Balance,
+		}
+		for _, sn := range club.Players {
+			for _, p := range adminState.Players {
+				if p.SerialNumber == sn {
+					cr.Players = append(cr.Players, PickedPlayer{
+						IGN:       p.InGameName,
+						RealName:  p.RealName,
+						Rank:      p.Rank,
+						SoldPrice: p.SoldPrice,
+					})
+					cr.TotalSpent += p.SoldPrice
+					break
+				}
+			}
+		}
+		cr.PlayerCount = len(cr.Players)
+		receipts = append(receipts, cr)
+	}
+
+	jsonResponse(w, receipts)
 }
 
 // Helpers

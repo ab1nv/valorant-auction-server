@@ -14,12 +14,13 @@
       
       <div class="login-error" id="login-error"></div>
 
+      <!-- Only shown for bidder -->
       <div id="club-select-group" class="form-group" style="display:none;">
         <label class="form-label">Select Your Club</label>
         <select class="select" id="club-select"></select>
       </div>
 
-      <div class="form-group">
+      <div id="password-group" class="form-group" style="display:none;">
         <label class="form-label">Password</label>
         <input type="password" class="input" id="password" placeholder="Enter password" autofocus>
       </div>
@@ -46,20 +47,14 @@
 
     document.getElementById('role-label').textContent = roleMap[role] || 'Login';
 
-    // For bidders, show club selection
     if (role === 'bidder') {
+      // Bidder: show club dropdown + password
       document.getElementById('club-select-group').style.display = 'block';
-      // Fetch clubs from config
-      fetch('/api/auth', { method: 'OPTIONS' }).catch(() => {});
-      const select = document.getElementById('club-select');
-      for (let i = 1; i <= 8; i++) {
-        const opt = document.createElement('option');
-        opt.value = i;
-        opt.textContent = 'Club ' + i;
-        select.appendChild(opt);
-      }
-      // Try to get actual club names
-      fetch('/assets/clubs.json').then(r => r.json()).then(clubs => {
+      document.getElementById('password-group').style.display = 'block';
+      
+      // Fetch club list from server
+      fetch('/api/clubs').then(r => r.json()).then(clubs => {
+        const select = document.getElementById('club-select');
         select.innerHTML = '';
         clubs.forEach(c => {
           const opt = document.createElement('option');
@@ -67,15 +62,27 @@
           opt.textContent = c.name;
           select.appendChild(opt);
         });
-      }).catch(() => {});
+      }).catch(() => {
+        // Fallback
+        const select = document.getElementById('club-select');
+        for (let i = 1; i <= 8; i++) {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = 'Club ' + i;
+          select.appendChild(opt);
+        }
+      });
+
+      document.getElementById('password').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doLogin();
+      });
+    } else {
+      // Non-bidder: auto-login immediately (no password needed)
+      setTimeout(() => doLogin(), 300);
     }
 
-    document.getElementById('password').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') doLogin();
-    });
-
     async function doLogin() {
-      const password = document.getElementById('password').value;
+      const password = document.getElementById('password').value || '';
       const clubId = role === 'bidder' ? parseInt(document.getElementById('club-select').value) : 0;
       const errEl = document.getElementById('login-error');
       const btn = document.getElementById('login-btn');
@@ -94,6 +101,12 @@
         
         if (!res.ok) {
           throw new Error(data.error || 'Authentication failed');
+        }
+
+        // Save token to localStorage as backup (for tunnel cookie issues)
+        if (data.token) {
+          localStorage.setItem('auth_token', data.token);
+          localStorage.setItem('auth_role', role);
         }
 
         // Redirect to dashboard

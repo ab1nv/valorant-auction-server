@@ -19,35 +19,34 @@ import (
 )
 
 func main() {
-	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
-	log.Println("╔══════════════════════════════════════════════════╗")
-	log.Println("║       VALORANT AUCTION SYSTEM v1.0               ║")
-	log.Println("╚══════════════════════════════════════════════════╝")
+	log.SetFlags(log.Ldate | log.Ltime)
+
+	fmt.Println("")
+	fmt.Println("  ╔══════════════════════════════════════════╗")
+	fmt.Println("  ║    VALORANT AUCTION SYSTEM v2.0          ║")
+	fmt.Println("  ╚══════════════════════════════════════════╝")
+	fmt.Println("")
 
 	// Load config
 	cfg, err := config.Load("config.json")
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		log.Fatalf("[ERROR] Failed to load config: %v", err)
 	}
-	log.Printf("[CONFIG] Loaded config: %d clubs, starting balance ₹%d", len(cfg.Clubs), cfg.StartingBalance)
 
 	// Initialize state
 	appState := state.NewAuctionState(cfg, "players.json")
 	if err := appState.LoadPlayers(); err != nil {
-		log.Printf("[STATE] Warning: Failed to load players: %v", err)
+		log.Printf("[WARN] Failed to load players: %v", err)
 	}
 
 	// Try snapshot recovery
 	if _, err := os.Stat("snapshot.log"); err == nil {
-		log.Println("[SNAPSHOT] Found snapshot.log, attempting recovery...")
 		checkpoint, _, err := snapshot.LoadSnapshot("snapshot.log")
 		if err != nil {
-			log.Printf("[SNAPSHOT] Warning: Failed to load snapshot: %v", err)
+			log.Printf("[WARN] Failed to load snapshot: %v", err)
 		} else if checkpoint != nil {
 			if err := appState.RestoreFromSnapshot(checkpoint); err != nil {
-				log.Printf("[SNAPSHOT] Warning: Failed to restore from snapshot: %v", err)
-			} else {
-				log.Println("[SNAPSHOT] State restored from snapshot successfully")
+				log.Printf("[WARN] Snapshot restore failed: %v", err)
 			}
 		}
 	}
@@ -55,7 +54,7 @@ func main() {
 	// Initialize snapshot engine
 	snapEngine, err := snapshot.NewEngine("snapshot.log", cfg.SnapshotIntervalSeconds, appState.GetFullSnapshot)
 	if err != nil {
-		log.Printf("[SNAPSHOT] Warning: Failed to initialize snapshot engine: %v", err)
+		log.Printf("[WARN] Snapshot engine: %v", err)
 	}
 
 	// Initialize WebSocket hub
@@ -74,38 +73,42 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
+	// Print local access info
+	fmt.Printf("  Local:  http://localhost:%d\n", cfg.ServerPort)
+	fmt.Println("")
+	fmt.Printf("  Admin      → http://localhost:%d/admin\n", cfg.ServerPort)
+	fmt.Printf("  Super Admin→ http://localhost:%d/super-admin\n", cfg.ServerPort)
+	fmt.Printf("  Stream Mod → http://localhost:%d/stream-mod\n", cfg.ServerPort)
+	fmt.Printf("  Bidder     → http://localhost:%d/login/bidder\n", cfg.ServerPort)
+	fmt.Printf("  OBS HUD    → http://localhost:%d/obs\n", cfg.ServerPort)
+	fmt.Println("")
+
 	// Start cloudflared tunnel
 	var tun *tunnel.Tunnel
 	go func() {
-		time.Sleep(2 * time.Second) // Wait for server to start
+		time.Sleep(2 * time.Second)
 		t, err := tunnel.StartTunnel(cfg.ServerPort)
 		if err != nil {
-			log.Printf("[TUNNEL] Warning: %v", err)
-			log.Println("[TUNNEL] Server is still accessible at local URLs below")
+			log.Printf("[TUNNEL] %v (local access still works)", err)
 		} else {
 			tun = t
+			// Wait for URL to be captured
+			time.Sleep(10 * time.Second)
+			if t.URL != "" {
+				fmt.Println("")
+				fmt.Println("  ┌─────────────────────────────────────────────────┐")
+				fmt.Printf("  │  🌐 Public URL: %-32s│\n", t.URL)
+				fmt.Println("  │                                                 │")
+				fmt.Printf("  │  Admin      → %s/admin\n", t.URL)
+				fmt.Printf("  │  Super Admin→ %s/super-admin\n", t.URL)
+				fmt.Printf("  │  Stream Mod → %s/stream-mod\n", t.URL)
+				fmt.Printf("  │  Bidder     → %s/login/bidder\n", t.URL)
+				fmt.Printf("  │  OBS HUD    → %s/obs\n", t.URL)
+				fmt.Println("  └─────────────────────────────────────────────────┘")
+				fmt.Println("")
+			}
 		}
 	}()
-
-	// Print access info
-	log.Println("")
-	log.Println("┌──────────────────────────────────────────────────┐")
-	log.Printf("│  Server running on http://localhost:%d            │\n", cfg.ServerPort)
-	log.Println("├──────────────────────────────────────────────────┤")
-	log.Println("│  Dashboard URLs:                                 │")
-	log.Printf("│  Super Admin : http://localhost:%d/login/super_admin │\n", cfg.ServerPort)
-	log.Printf("│  Admin       : http://localhost:%d/login/admin       │\n", cfg.ServerPort)
-	log.Printf("│  Stream Mod  : http://localhost:%d/login/stream_mod  │\n", cfg.ServerPort)
-	log.Printf("│  Bidder      : http://localhost:%d/login/bidder      │\n", cfg.ServerPort)
-	log.Printf("│  OBS HUD     : http://localhost:%d/obs              │\n", cfg.ServerPort)
-	log.Println("├──────────────────────────────────────────────────┤")
-	log.Println("│  Passwords:                                      │")
-	log.Printf("│  Super Admin : %s                              │\n", cfg.Passwords.SuperAdmin)
-	log.Printf("│  Admin       : %s                           │\n", cfg.Passwords.Admin)
-	log.Printf("│  Bidder      : %s                            │\n", cfg.Passwords.Bidder)
-	log.Printf("│  Stream Mod  : %s                            │\n", cfg.Passwords.StreamMod)
-	log.Println("└──────────────────────────────────────────────────┘")
-	log.Println("")
 
 	// Graceful shutdown
 	go func() {
@@ -113,22 +116,18 @@ func main() {
 		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 		<-sigCh
 
-		log.Println("\n[SHUTDOWN] Shutting down gracefully...")
+		fmt.Println("\n  Shutting down...")
 
 		if tun != nil {
 			tun.Stop()
-			log.Println("[SHUTDOWN] Tunnel stopped")
 		}
-
 		if snapEngine != nil {
 			snapEngine.Close()
-			log.Println("[SHUTDOWN] Snapshot saved")
 		}
 
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		httpServer.Shutdown(ctx)
-		log.Println("[SHUTDOWN] Server stopped")
 		os.Exit(0)
 	}()
 

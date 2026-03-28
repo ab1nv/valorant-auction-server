@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Valorant Auction — Super Admin</title>
+  <title>Valorant Auction - Super Admin</title>
   <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0">
+  <style>.icon { font-family: 'Material Symbols Rounded'; font-size: 20px; vertical-align: middle; }</style>
 </head>
 <body>
   <div id="ws-status" class="connection-status ws-disconnected"><span class="dot"></span>Connecting...</div>
@@ -12,30 +14,35 @@
   <div class="dashboard">
     <div class="sidebar">
       <div class="sidebar-header">
-        <h1>⚔ Auction</h1>
+        <h1>Auction</h1>
         <p>Super Admin</p>
       </div>
       <button class="sidebar-link active" onclick="showSection('manage')" id="nav-manage">
-        <span class="icon">👥</span> Manage Players
+        <span class="icon">groups</span> Manage Players
       </button>
       <button class="sidebar-link" onclick="showSection('add')" id="nav-add">
-        <span class="icon">➕</span> Add Player
+        <span class="icon">person_add</span> Add Player
       </button>
       <button class="sidebar-link" onclick="showSection('sessions')" id="nav-sessions">
-        <span class="icon">🔑</span> Sessions
+        <span class="icon">key</span> Sessions
       </button>
       <button class="sidebar-link" onclick="showSection('snapshot')" id="nav-snapshot">
-        <span class="icon">💾</span> Snapshot
+        <span class="icon">save</span> Snapshot
       </button>
       <button class="sidebar-link" onclick="showSection('adminpowers')" id="nav-adminpowers">
-        <span class="icon">⚡</span> Admin Powers
+        <span class="icon">bolt</span> Admin Powers
       </button>
     </div>
 
     <div class="main-content">
       <!-- Manage Players -->
       <div class="section active" id="section-manage">
-        <div class="page-title">Manage Players <span class="badge" id="player-count">0</span></div>
+        <div class="page-title" style="display:flex; justify-content:space-between; align-items:center;">
+          <div>Manage Players <span class="badge" id="player-count">0</span></div>
+          <button class="btn btn-warning" onclick="reloadPlayersFromDisk()">
+            <span class="icon" style="font-size:16px;">refresh</span> Reload players.json
+          </button>
+        </div>
         <div class="search-bar">
           <input type="text" placeholder="Search players by name, IGN, rank..." id="player-search" oninput="filterPlayers()">
         </div>
@@ -66,14 +73,18 @@
                   <option value="">Select rank</option>
                   <option value="Iron">Iron (Free)</option>
                   <option value="Bronze">Bronze (Free)</option>
-                  <option value="Silver">Silver (₹5,000)</option>
-                  <option value="Gold">Gold (₹7,000)</option>
-                  <option value="Platinum">Platinum (₹10,000)</option>
-                  <option value="Diamond">Diamond (₹15,000)</option>
-                  <option value="Ascendant">Ascendant (₹25,000)</option>
-                  <option value="Immortal">Immortal (₹30,000)</option>
-                  <option value="Special">Special (₹40,000)</option>
+                  <option value="Silver">Silver (5,000)</option>
+                  <option value="Gold">Gold (7,000)</option>
+                  <option value="Platinum">Platinum (10,000)</option>
+                  <option value="Diamond">Diamond (15,000)</option>
+                  <option value="Ascendant">Ascendant (25,000)</option>
+                  <option value="Immortal">Immortal (30,000)</option>
+                  <option value="Special">Special (40,000)</option>
                 </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Tracker Score</label>
+                <input type="text" class="input" name="tracker_score" placeholder="e.g. 450">
               </div>
               <div class="form-group">
                 <label class="form-label">Agent Type</label>
@@ -124,17 +135,16 @@
         <div class="page-title">Snapshot Management</div>
         <div class="grid-2">
           <div class="card">
-            <div class="card-title">Load Snapshot</div>
-            <p class="text-sm text-muted mt-8 mb-16">Upload a snapshot.log file to restore auction state.</p>
-            <form id="load-snapshot-form" onsubmit="loadSnapshot(event)">
-              <input type="file" class="input" name="snapshot" accept=".log,.json">
-              <button type="submit" class="btn btn-warning mt-8">⚠ Load Snapshot</button>
-            </form>
+            <div class="card-title">Rollback Points</div>
+            <p class="text-sm text-muted mt-8 mb-16">Snapshots are created every 2 minutes. Click to restore.</p>
+            <div id="snapshot-list">
+              <p class="text-muted">Click the Snapshot tab to load available rollback points.</p>
+            </div>
           </div>
           <div class="card">
-            <div class="card-title">Download Snapshot</div>
+            <div class="card-title">Download / Info</div>
             <p class="text-sm text-muted mt-8 mb-16">Download current auction state as a snapshot file.</p>
-            <a href="/api/snapshot/download" class="btn btn-primary">📥 Download snapshot.log</a>
+            <a href="/api/snapshot/download" class="btn btn-primary">Download snapshot.log</a>
           </div>
         </div>
       </div>
@@ -146,14 +156,14 @@
 
         <div class="expandable open">
           <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
-            💰 Bidding Controls <span class="expandable-arrow">▼</span>
+            Bidding Controls <span class="expandable-arrow">&#9660;</span>
           </div>
           <div class="expandable-content">
             <div class="btn-group mb-16">
-              <button class="btn btn-primary" onclick="nextPlayer()">▶ Next Player</button>
-              <button class="btn btn-danger" onclick="markUnsold()">✕ Mark Unsold</button>
-              <button class="btn btn-success" onclick="sellPlayer()">🔨 Sell Player</button>
-              <button class="btn btn-warning" onclick="reverseBid()">↩ Reverse Bid</button>
+              <button class="btn btn-primary" onclick="nextPlayer()">Next Player</button>
+              <button class="btn btn-danger" onclick="markUnsold()">Mark Unsold</button>
+              <button class="btn btn-success" onclick="sellPlayer()">Sell Player</button>
+              <button class="btn btn-warning" onclick="reverseBid()">Reverse Bid</button>
             </div>
             <div class="card-title mb-8">Place Bid</div>
             <div class="grid-4" id="sa-club-buttons"></div>
@@ -162,7 +172,7 @@
 
         <div class="expandable">
           <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
-            ✏️ Edit Data <span class="expandable-arrow">▼</span>
+            Edit Data <span class="expandable-arrow">&#9660;</span>
           </div>
           <div class="expandable-content">
             <div class="grid-2">
@@ -172,7 +182,7 @@
                   <select class="select" id="sa-edit-balance-club"></select>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">New Balance (₹)</label>
+                  <label class="form-label">New Balance</label>
                   <input type="number" class="input" id="sa-edit-balance-amount">
                 </div>
                 <button class="btn btn-primary" onclick="saEditBalance()">Update Balance</button>
@@ -194,7 +204,7 @@
 
         <div class="expandable">
           <div class="expandable-header" onclick="this.parentElement.classList.toggle('open')">
-            📋 Logs <span class="expandable-arrow">▼</span>
+            Logs <span class="expandable-arrow">&#9660;</span>
           </div>
           <div class="expandable-content">
             <div class="log-container" id="sa-logs-container"></div>

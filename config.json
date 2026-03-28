@@ -1,20 +1,14 @@
 {
   "server_port": 8080,
-  "passwords": {
-    "super_admin": "Th3Big3",
-    "admin": "Admin@123",
-    "bidder": "12345678",
-    "stream_mod": "Mod@123"
-  },
   "clubs": [
-    {"id": 1, "name": "Club Alpha", "logo": "assets/logos/club1.png"},
-    {"id": 2, "name": "Club Beta", "logo": "assets/logos/club2.png"},
-    {"id": 3, "name": "Club Gamma", "logo": "assets/logos/club3.png"},
-    {"id": 4, "name": "Club Delta", "logo": "assets/logos/club4.png"},
-    {"id": 5, "name": "Club Epsilon", "logo": "assets/logos/club5.png"},
-    {"id": 6, "name": "Club Zeta", "logo": "assets/logos/club6.png"},
-    {"id": 7, "name": "Club Eta", "logo": "assets/logos/club7.png"},
-    {"id": 8, "name": "Club Theta", "logo": "assets/logos/club8.png"}
+    {"id": 1, "name": "Glitch!", "logo": "assets/logos/glitch.png", "password": "12345678"},
+    {"id": 2, "name": "ACM", "logo": "assets/logos/acm.png", "password": "12345678"},
+    {"id": 3, "name": "IEEE", "logo": "assets/logos/ieee.png", "password": "12345678"},
+    {"id": 4, "name": "Randomize", "logo": "assets/logos/randomize.png", "password": "12345678"},
+    {"id": 5, "name": "Rotaract", "logo": "assets/logos/rotaract.png", "password": "12345678"},
+    {"id": 6, "name": "Marksoc", "logo": "assets/logos/marksoc.png", "password": "12345678"},
+    {"id": 7, "name": "Garuda", "logo": "assets/logos/garuda.png", "password": "12345678"},
+    {"id": 8, "name": "Aperture", "logo": "assets/logos/aperture.png", "password": "12345678"}
   ],
   "starting_balance": 125000,
   "max_players_per_team": 6,
@@ -37,5 +31,5 @@
     "low_tier": 5000
   },
   "high_tier_ranks": ["Ascendant", "Immortal", "Special"],
-  "snapshot_interval_seconds": 30
+  "snapshot_interval_seconds": 120
 }

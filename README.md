@@ -1,196 +1,127 @@
 # Valorant Auction System
 
-A high-performance, real-time auction management system for Valorant team drafts. Built in Go with WebSocket-based live sync, role-based dashboards, and a 1920×1080 animated HUD output for OBS.
+A real-time Valorant team auction system with live OBS HUD overlay, multi-role dashboards, and Cloudflare tunnel support for global access.
 
 ## Quick Start
 
 ```bash
-# Build
+# 1. Build
 go build -o auction-server .
 
-# Run
+# 2. Run
 ./auction-server
 ```
 
-The server starts on `http://localhost:8080` and automatically creates a Cloudflare tunnel (if `cloudflared` is installed) for global access.
+The server starts on `http://localhost:8080` and automatically creates a Cloudflare quick tunnel for remote access.
+
+## Cloudflared Setup
+
+```bash
+# Install cloudflared (if not installed)
+# Linux: sudo apt install cloudflared
+# Mac:   brew install cloudflared
+```
+
+That's it — no account or domain needed. The server automatically creates a free quick tunnel on `trycloudflare.com` every time you start it. The URL changes each restart but is printed in the console.
+
+> **Note:** Quick tunnels are free and don't require a Cloudflare account. The URL changes on restart, but all features work fully including cross-origin API calls.
 
 ## Access URLs
 
-| Role | URL | Password |
-|------|-----|----------|
-| Super Admin | `/login/super_admin` | `Th3Big3` |
-| Admin | `/login/admin` | `Admin@123` |
-| Stream Mod | `/login/stream_mod` | `Mod@123` |
-| Bidder (×8) | `/login/bidder` | `12345678` |
-| OBS HUD | `/obs` | *(no auth)* |
+| Role | URL | Auth |
+|------|-----|------|
+| Admin | `/admin` | No password required |
+| Super Admin | `/super-admin` | No password required |
+| Stream Mod | `/stream-mod` | No password required |
+| Bidder (×8) | `/login/bidder` | Club dropdown + password |
+| OBS HUD | `/obs` | No auth |
 
-## OBS Setup
+**Bidder passwords** are configured per-club in `config.json`. Default: `12345678`.
 
-1. Start the server
-2. In OBS, add a **Browser Source**
-3. Set URL to `http://localhost:8080/obs` (or the Cloudflare tunnel URL + `/obs`)
-4. Set resolution to **1920×1080**
-5. Enable **"Shutdown source when not visible"** for performance
-6. The background is transparent — it overlays on top of your game/camera feed
+## How to Add Players
 
-## Dashboard Roles
+### Method 1: Super Admin Dashboard
+1. Go to `/super-admin` (no password needed)
+2. Click **"Add Player"** in the sidebar
+3. Fill in the form:
+   - **Real Name** — player's real name
+   - **In-Game Name (IGN)** — player's Valorant username
+   - **Age** — player's age
+   - **Rank** — Valorant competitive rank (determines base price)
+   - **Tracker Score** — (optional) tracker.gg score
+   - **Agent Type** — Duelist, Initiator, Controller, Sentinel, or Flex
+   - **Photo** — player portrait with transparent background (recommended)
+   - **Achievements** — tournament wins, rankings, etc.
+   - **Remarks** — any notes
+4. Click **"Add Player"**
 
-### Super Admin (`Th3Big3`)
-- Full player CRUD (add, edit, remove, reorder)
-- Photo upload for players
-- Search and filter players
-- Drag-and-drop player order
-- Session management (view/revoke bidder sessions)
-- Snapshot save/load for crash recovery
-- All admin powers
+### Method 2: API (for bulk import)
+```bash
+# Get auth token (no password needed for super_admin)
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth \
+  -H 'Content-Type: application/json' \
+  -d '{"role":"super_admin","password":"","club_id":0}' | jq -r '.token')
 
-### Admin (`Admin@123`)
-- Navigate through players (Next Player)
-- Place bids (8 club buttons)
-- Sell player / Mark unsold
-- Reverse last bid
-- Edit club balances
-- Edit sold player details
-- View full color-coded transaction logs
-- Reorder upcoming players
+# Add a player
+curl -X POST http://localhost:8080/api/players \
+  -H "X-Auth-Token: $TOKEN" \
+  -F "real_name=Rahul Sharma" \
+  -F "in_game_name=PhantomX" \
+  -F "age=22" \
+  -F "rank=Diamond" \
+  -F "tracker_score=450" \
+  -F "agent_type=Duelist" \
+  -F "achievements=2x Tournament MVP" \
+  -F "photo=@path/to/photo.png"
+```
 
-### Bidder (`12345678`)
-- View current player being auctioned
-- See own club balance and team roster
-- View next 3 upcoming players
-- Transaction history
-- Personal notes (saved to browser)
-- Auction strategy guide
+## Player Photos
 
-### Stream Mod (`Mod@123`)
-- **Balance Check**: All clubs ranked by balance
-- **Bidding Mode**: Transparent overlay with bid boxes
-- **Player View**: Hacker-themed player profile
-- **Team Check**: View any club's roster
-- **Intermission**: Break screen
-- Live preview of OBS output
+- Place photos in `assets/photos/`
+- **Recommended:** PNG with transparent background (used in OBS HUD scenes)
+- Photos can also be uploaded via the Super Admin dashboard form
 
-## Configuration
-
-All settings are in `config.json`:
+## Config (config.json)
 
 ```json
 {
-  "server_port": 8080,
-  "passwords": { ... },
-  "clubs": [ ... ],
+  "clubs": [
+    {"id": 1, "name": "Glitch!", "logo": "assets/logos/glitch.png", "password": "12345678"},
+    ...
+  ],
   "starting_balance": 125000,
-  "pricing": { "Iron": 0, "Silver": 5000, ... },
-  "bid_increments": { "high_tier": 3000, "low_tier": 5000 },
-  "high_tier_ranks": ["Ascendant", "Immortal", "Special"],
-  "snapshot_interval_seconds": 30
+  "pricing": {
+    "Iron": 0, "Bronze": 0, "Silver": 5000,
+    "Gold": 7000, "Platinum": 10000, "Diamond": 15000,
+    "Ascendant": 25000, "Immortal": 30000, "Special": 40000
+  }
 }
 ```
 
-### Customizing
-- **Club names**: Edit the `clubs` array in `config.json`
-- **Bid increments**: Change `bid_increments.high_tier` and `bid_increments.low_tier`
-- **Starting balance**: Change `starting_balance`
-- **Pricing**: Adjust `pricing` object
+Each club has its own `password` field for bidder login.
 
-## Auction Rules
+## Auction Flow
 
-| Rank | Base Price |
-|------|-----------|
-| Iron & Bronze | Free |
-| Silver | ₹5,000 |
-| Gold | ₹7,000 |
-| Platinum | ₹10,000 |
-| Diamond | ₹15,000 |
-| Ascendant | ₹25,000 |
-| Immortal | ₹30,000 |
-| Special Category | ₹40,000 |
+1. **Super Admin** adds players with photos and details
+2. **Admin** controls the auction: Next Player → Clubs Bid → Sell/Unsold
+3. **Stream Mod** switches OBS scenes: Balance Check, Bidding Mode, Player View, Team Check, Intermission
+4. **Bidders** view the auction live and see their team roster
+5. **OBS HUD** (`/obs`) is a 1920×1080 browser source for OBS
 
-**Bid Increments:**
-- Ascendant and above: minimum ₹3,000
-- Diamond and below: minimum ₹5,000
+## Print Receipt
 
-**Team Rules:**
-- Starting balance: ₹1,25,000
-- Minimum 5 players per team (main roster)
-- Maximum 6 players (5 main + 1 substitute)
+Click **"Print Receipt"** in the Admin panel to generate a PDF-ready printout of all clubs, their picks, credits spent, and purse remaining.
 
-## Assets You Need to Add
+## Snapshots
 
-### Required
-- `assets/sounds/hammer.mp3` — Sound effect played when a player is sold (plays on OBS HUD)
-  
-### Optional (Recommended)
-- `assets/logos/club1.png` through `club8.png` — Club logos (displayed in HUD and dashboards)
-- Player photos are uploaded via the Super Admin dashboard and saved to `assets/photos/`
+The system saves auction state every 2 minutes. Go to Super Admin → Snapshot to see rollback points and restore any previous state.
 
-> **REMINDER**: Add `hammer.mp3` to `assets/sounds/` before auction day! This plays automatically when a player is sold.
-
-## Crash Recovery (Snapshots)
-
-The system maintains a `snapshot.log` file that records every action. On restart, it automatically recovers the last state.
-
-- **Automatic checkpoints** every 30 seconds (configurable)
-- **Critical events** (sales, balance edits) are flushed immediately
-- **Manual recovery**: Super Admin can upload a snapshot file to restore state
-
-## Cloudflare Tunnel
-
-If `cloudflared` is installed, the server automatically creates a quick tunnel on startup. The public URL is printed in the console.
-
-Install cloudflared:
-```bash
-# Linux
-curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
-chmod +x /usr/local/bin/cloudflared
-```
-
-> Note: Quick tunnel URLs change on every restart. For stable URLs, configure a proper Cloudflare tunnel with a custom domain.
-
-## Player Data
-
-Players are stored in `players.json`. Each player has:
-1. Serial number (auto-assigned)
-2. Real name
-3. In-game name (IGN)
-4. Age
-5. Rank (Iron/Bronze/Silver/Gold/Platinum/Diamond/Ascendant/Immortal/Special)
-6. Base price (auto-calculated from rank)
-7. Achievements
-8. Agent type (Duelist/Initiator/Controller/Sentinel/Flex)
-9. Photo URL (local path, uploaded via dashboard)
-10. Remarks
-
-## Technical Notes
-
-- **Language**: Go (single binary, minimal dependencies)
-- **External deps**: Only `github.com/gorilla/websocket`
-- **Real-time sync**: WebSocket hub pattern with role-based broadcasting
-- **Frontend**: Vanilla HTML/CSS/JS (no frameworks, no build step)
-- **HUD rendering**: Pure CSS animations (GPU-accelerated, 60fps)
-- **Performance**: No server-side video encoding; browser renders the HUD
-- **Bidder sessions**: Single-device enforcement (login from new device kicks old session)
-
-## File Structure
+## Assets Directory
 
 ```
-├── main.go                    # Entry point
-├── config.json                # All configuration
-├── players.json               # Player database (auto-managed)
-├── snapshot.log               # Crash recovery log (auto-managed)
-├── assets/
-│   ├── guide.md               # Bidder auction guide
-│   ├── sounds/hammer.mp3      # ⚠ YOU MUST ADD THIS
-│   ├── logos/club1-8.png      # Club logos (optional)
-│   └── photos/                # Player photos (uploaded via UI)
-├── internal/
-│   ├── config/config.go       # Config loader
-│   ├── state/                 # State manager + models
-│   ├── ws/                    # WebSocket hub + client
-│   ├── server/                # HTTP routes + auth
-│   ├── snapshot/              # Crash recovery engine
-│   └── tunnel/                # Cloudflared integration
-└── web/
-    ├── templates/             # HTML pages
-    └── static/                # CSS + JS
+assets/
+├── logos/       # Club logos (PNG)
+├── photos/      # Player portraits (PNG, transparent bg)
+└── sounds/
+    └── hammer.mp3  # Sold sound effect
 ```

@@ -25,7 +25,6 @@ class AuctionWS {
     };
 
     this.ws.onmessage = (event) => {
-      // Handle possible batched messages
       const messages = event.data.split('\n');
       for (const msg of messages) {
         if (!msg.trim()) continue;
@@ -48,7 +47,6 @@ class AuctionWS {
         return;
       }
 
-      // Auto reconnect
       setTimeout(() => {
         this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, this.maxReconnectDelay);
         this.connect();
@@ -68,8 +66,6 @@ class AuctionWS {
   dispatch(type, data) {
     const handlers = this.handlers[type] || [];
     for (const h of handlers) h(data);
-
-    // Also dispatch to catch-all
     const all = this.handlers['*'] || [];
     for (const h of all) h(type, data);
   }
@@ -91,14 +87,16 @@ class AuctionWS {
   }
 }
 
-// Utility functions
+// Get auth token from cookie OR localStorage (fallback for tunnel)
 function getAuthToken() {
+  // Try cookie first
   const cookies = document.cookie.split(';');
   for (const c of cookies) {
     const [key, val] = c.trim().split('=');
-    if (key === 'auth_token') return val;
+    if (key === 'auth_token' && val) return val;
   }
-  return '';
+  // Fallback to localStorage
+  return localStorage.getItem('auth_token') || '';
 }
 
 function getCookie(name) {
@@ -111,11 +109,17 @@ function getCookie(name) {
 }
 
 async function apiCall(endpoint, method = 'POST', body = null) {
+  const token = getAuthToken();
+  // Append token as query param (fallback if extensions strip headers)
+  const sep = endpoint.includes('?') ? '&' : '?';
+  const url = token ? endpoint + sep + 'token=' + encodeURIComponent(token) : endpoint;
+  
   const opts = {
     method,
     headers: {
-      'X-Auth-Token': getAuthToken(),
+      'X-Auth-Token': token,
     },
+    credentials: 'include',
   };
   if (body && !(body instanceof FormData)) {
     opts.headers['Content-Type'] = 'application/json';
@@ -124,7 +128,7 @@ async function apiCall(endpoint, method = 'POST', body = null) {
     opts.body = body;
   }
   
-  const res = await fetch(endpoint, opts);
+  const res = await fetch(url, opts);
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || 'Request failed');

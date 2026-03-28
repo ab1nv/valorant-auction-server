@@ -266,3 +266,71 @@ function enableDragSort(container) {
     }
   });
 }
+
+// Print receipt — generates a formatted page and opens print dialog
+async function printReceipt() {
+  try {
+    const data = await apiCall('/api/receipt', 'GET');
+    
+    let html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <title>Auction Receipt</title>
+    <style>
+      * { margin:0; padding:0; box-sizing:border-box; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; padding: 30px; color: #222; }
+      h1 { text-align: center; font-size: 24px; margin-bottom: 4px; }
+      .subtitle { text-align: center; color: #666; margin-bottom: 30px; font-size: 14px; }
+      .club-section { margin-bottom: 28px; page-break-inside: avoid; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; }
+      .club-header { background: #1a1a2e; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
+      .club-name { font-size: 18px; font-weight: 700; }
+      .club-stats { display: flex; gap: 24px; font-size: 13px; }
+      .club-stats span { opacity: 0.8; }
+      .club-stats strong { color: #4ade80; }
+      .player-table { width: 100%; border-collapse: collapse; }
+      .player-table th { background: #f0f0f0; padding: 8px 16px; text-align: left; font-size: 12px; text-transform: uppercase; color: #666; }
+      .player-table td { padding: 8px 16px; border-bottom: 1px solid #eee; font-size: 14px; }
+      .player-table tr:last-child td { border-bottom: none; }
+      .price { font-weight: 700; color: #16a34a; }
+      .total-row td { font-weight: 700; background: #f8f8f8; }
+      @media print { body { padding: 15px; } .club-section { break-inside: avoid; } }
+    </style></head><body>
+    <h1>VALORANT AUCTION — RECEIPT</h1>
+    <p class="subtitle">Generated on ${new Date().toLocaleString()}</p>`;
+
+    for (const club of data) {
+      html += `<div class="club-section">
+        <div class="club-header">
+          <span class="club-name">${club.name}</span>
+          <div class="club-stats">
+            <span>Players: <strong>${club.player_count}</strong></span>
+            <span>Spent: <strong>₹${club.total_spent.toLocaleString('en-IN')}</strong></span>
+            <span>Purse: <strong>₹${club.purse_remaining.toLocaleString('en-IN')}</strong></span>
+          </div>
+        </div>`;
+      
+      if (club.players && club.players.length > 0) {
+        html += `<table class="player-table"><thead><tr>
+          <th>#</th><th>IGN</th><th>Real Name</th><th>Rank</th><th>Price</th>
+        </tr></thead><tbody>`;
+        club.players.forEach((p, i) => {
+          html += `<tr><td>${i+1}</td><td><strong>${p.ign}</strong></td><td>${p.real_name}</td><td>${p.rank}</td><td class="price">₹${p.sold_price.toLocaleString('en-IN')}</td></tr>`;
+        });
+        html += `<tr class="total-row"><td colspan="4" style="text-align:right;">Total Spent</td><td class="price">₹${club.total_spent.toLocaleString('en-IN')}</td></tr>`;
+        html += `</tbody></table>`;
+      } else {
+        html += `<div style="padding:20px; text-align:center; color:#999;">No players picked yet</div>`;
+      }
+      html += `</div>`;
+    }
+
+    html += `</body></html>`;
+
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => printWindow.print(), 500);
+  } catch (e) {
+    showToast('Failed to generate receipt: ' + e.message, 'error');
+  }
+}
+

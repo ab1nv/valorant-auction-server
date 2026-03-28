@@ -8,6 +8,7 @@ type Player struct {
 	InGameName   string `json:"in_game_name"`
 	Age          int    `json:"age"`
 	Rank         string `json:"rank"`
+	TrackerScore string `json:"tracker_score"`
 	BasePrice    int    `json:"base_price"`
 	Achievements string `json:"achievements"`
 	AgentType    string `json:"agent_type"`

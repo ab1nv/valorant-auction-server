@@ -13,17 +13,16 @@ type Tunnel struct {
 	URL string
 }
 
-// StartTunnel launches cloudflared and returns the public URL
+// StartTunnel launches cloudflared quick tunnel and returns the public URL
 func StartTunnel(localPort int) (*Tunnel, error) {
-	// Check if cloudflared is available
 	_, err := exec.LookPath("cloudflared")
 	if err != nil {
-		return nil, fmt.Errorf("cloudflared not found in PATH. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/")
+		return nil, fmt.Errorf("cloudflared not found in PATH. Install: sudo apt install cloudflared")
 	}
 
-	cmd := exec.Command("cloudflared", "tunnel", "--url", fmt.Sprintf("http://localhost:%d", localPort))
+	cmd := exec.Command("cloudflared", "tunnel", "--url",
+		fmt.Sprintf("http://localhost:%d", localPort))
 
-	// Capture stderr where cloudflared prints the URL
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return nil, err
@@ -35,20 +34,25 @@ func StartTunnel(localPort int) (*Tunnel, error) {
 
 	t := &Tunnel{cmd: cmd}
 
-	// Read stderr to find the URL
 	go func() {
 		scanner := bufio.NewScanner(stderr)
 		for scanner.Scan() {
 			line := scanner.Text()
-			log.Printf("[TUNNEL] %s", line)
-			if strings.Contains(line, "trycloudflare.com") || strings.Contains(line, "https://") {
-				// Extract URL
+			// Only log the public URL and errors
+			if strings.Contains(line, "trycloudflare.com") ||
+				strings.Contains(line, "ERR") ||
+				strings.Contains(line, "failed") {
+
 				parts := strings.Fields(line)
 				for _, part := range parts {
-					if strings.HasPrefix(part, "https://") {
+					if strings.HasPrefix(part, "https://") && !strings.Contains(part, "developers.cloudflare.com") {
 						t.URL = part
 						log.Printf("[TUNNEL] Public URL: %s", t.URL)
 					}
+				}
+
+				if strings.Contains(line, "ERR") || strings.Contains(line, "failed") {
+					log.Printf("[TUNNEL] %s", line)
 				}
 			}
 		}

@@ -65,12 +65,21 @@ function renderPlayerList() {
 
 function filterPlayers() { renderPlayerList(); }
 
+async function reloadPlayersFromDisk() {
+  if (!confirm('Discard all existing players and reload directly from assets/data/players.json?')) return;
+  try {
+    await apiCall('/api/players/reload', 'POST');
+    showToast('Players reloaded from disk!', 'success');
+  } catch (err) {
+    showToast('Failed to reload players: ' + err.message, 'error');
+  }
+}
+
 async function addPlayer(e) {
   e.preventDefault();
   const form = document.getElementById('add-player-form');
   const fd = new FormData(form);
   
-  // Validate required fields
   if (!fd.get('real_name') || !fd.get('in_game_name') || !fd.get('rank')) {
     showToast('Please fill in Real Name, In-Game Name, and Rank', 'error');
     return;
@@ -82,14 +91,8 @@ async function addPlayer(e) {
   btn.textContent = 'Adding...';
   
   try {
-    const res = await fetch('/api/players', {
-      method: 'POST',
-      headers: { 'X-Auth-Token': getAuthToken() },
-      body: fd
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Failed to add player');
-    showToast(`Player "${fd.get('in_game_name')}" added!`, 'success');
+    await apiCall('/api/players', 'POST', fd);
+    showToast('Player "' + fd.get('in_game_name') + '" added!', 'success');
     form.reset();
     showSection('manage');
   } catch (err) {
@@ -190,26 +193,49 @@ async function revokeSession(clubId) {
   } catch (e) { showToast(e.message, 'error'); }
 }
 
-async function loadSnapshot(e) {
-  e.preventDefault();
-  if (!confirm('This will REPLACE all current auction data. Continue?')) return;
-  
-  const form = document.getElementById('load-snapshot-form');
-  const fd = new FormData(form);
-  
+// Snapshot management
+async function loadSnapshots() {
   try {
-    const res = await fetch('/api/snapshot/load', {
-      method: 'POST',
-      headers: { 'X-Auth-Token': getAuthToken() },
-      body: fd
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
-    showToast('Snapshot loaded successfully!', 'success');
+    const checkpoints = await apiCall('/api/snapshots', 'GET');
+    const container = document.getElementById('snapshot-list');
+    if (!container) return;
+    
+    if (!checkpoints || checkpoints.length === 0) {
+      container.innerHTML = '<p class="text-muted">No snapshots available yet. Snapshots are created every 2 minutes.</p>';
+      return;
+    }
+
+    container.innerHTML = checkpoints.map(cp => {
+      const time = new Date(cp.timestamp).toLocaleString();
+      return `<div class="player-mini" style="cursor:pointer;" onclick="restoreSnapshot(${cp.index})">
+        <div class="player-mini-info">
+          <div class="player-mini-name">Snapshot #${cp.index + 1}</div>
+          <div class="player-mini-rank">${time}</div>
+        </div>
+        <button class="btn btn-sm btn-warning" onclick="event.stopPropagation(); restoreSnapshot(${cp.index})">Restore</button>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    showToast('Failed to load snapshots: ' + e.message, 'error');
+  }
+}
+
+async function restoreSnapshot(index) {
+  if (!confirm(`Restore snapshot #${index + 1}? This will REPLACE all current auction data.`)) return;
+  try {
+    await apiCall('/api/snapshot/restore', 'POST', { index });
+    showToast('Snapshot restored!', 'success');
   } catch (e) {
     showToast(e.message, 'error');
   }
 }
+
+// Load snapshots when switching to snapshot section
+const origShowSection = showSection;
+showSection = function(name) {
+  origShowSection(name);
+  if (name === 'snapshot') loadSnapshots();
+};
 
 function renderClubButtons() {
   const container = document.getElementById('sa-club-buttons');

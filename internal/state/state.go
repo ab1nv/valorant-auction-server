@@ -130,6 +130,17 @@ func (s *AuctionState) LoadPlayers() error {
 	return nil
 }
 
+// ReloadPlayers reads from the JSON file again and broadcasts updates
+func (s *AuctionState) ReloadPlayers() error {
+	if err := s.LoadPlayers(); err != nil {
+		return err
+	}
+	s.addLog("system", "Players reloaded from disk", nil)
+	s.snapshot("reload_players", nil)
+	s.broadcast("state_update")
+	return nil
+}
+
 // SavePlayers writes current players to the JSON file
 func (s *AuctionState) SavePlayers() error {
 	data, err := json.MarshalIndent(s.Players, "", "  ")
